@@ -2,6 +2,7 @@
   import "../app.css";
   import { onMount } from "svelte";
   import { injectAnalytics } from "@vercel/analytics/sveltekit";
+  import { injectSpeedInsights } from "@vercel/speed-insights/sveltekit";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import Cart from "#lib/components/Cart.svelte";
@@ -13,6 +14,7 @@
 
   let { children } = $props();
   injectAnalytics();
+  injectSpeedInsights();
 
   const canonical = $derived(new URL(page.url.pathname, SITE_URL).href);
 
