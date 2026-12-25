@@ -1,8 +1,8 @@
 <script lang="ts">
   import "../app.css";
   import { onMount } from "svelte";
-  import { injectAnalytics } from "@vercel/analytics/sveltekit";
-  import { injectSpeedInsights } from "@vercel/speed-insights/sveltekit";
+  import { inject, pageview } from "@vercel/analytics";
+  import { injectSpeedInsights } from "@vercel/speed-insights";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import Cart from "#lib/components/Cart.svelte";
@@ -13,8 +13,15 @@
   import { observeAnimations } from "#lib/utils/scroll-observer.js";
 
   let { children } = $props();
-  injectAnalytics();
-  injectSpeedInsights();
+  inject({ framework: "sveltekit", disableAutoTrack: true });
+  const speedInsights = injectSpeedInsights({ framework: "sveltekit" });
+
+  $effect(() => {
+    const route = page.route.id;
+    if (!route) return;
+    pageview({ route, path: page.url.pathname });
+    speedInsights?.setRoute(route);
+  });
 
   const canonical = $derived(new URL(page.url.pathname, SITE_URL).href);
 
