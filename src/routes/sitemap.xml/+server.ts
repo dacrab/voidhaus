@@ -1,5 +1,5 @@
 import { PRODUCTS } from "#lib/data/products.js";
-import { SITE_URL } from "#lib/site-url.js";
+import { PUBLIC_SITE_URL as SITE_URL } from "$app/env/public";
 import type { RequestHandler } from "./$types";
 
 export const prerender = true;

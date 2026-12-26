@@ -15,3 +15,5 @@ export const SITE = {
     { city: "Tokyo", specialty: "Jersey" },
   ],
 } as const;
+
+export const ATELIER_CITIES = SITE.ateliers.map((atelier) => atelier.city).join(" — ");

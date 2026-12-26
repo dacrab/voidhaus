@@ -5,7 +5,8 @@
   let { error }: ErrorProps = $props();
 
   const status = $derived(page.status);
-  const title = $derived(status === 404 ? "Not Found" : "Error");
+  const notFound = $derived(status === 404);
+  const title = $derived(notFound ? "Not Found" : "Error");
 </script>
 
 <svelte:head>
@@ -16,11 +17,11 @@
   <div class="relative z-10 flex flex-col gap-2xl py-32 pb-20">
     <span class="label muted" data-anim="hero">{status}</span>
     <h1 class="nf-title fw-light leading-[0.88] tracking-[-0.05em] uppercase" data-anim="hero" data-delay="0.08">
-      {status === 404 ? "Page" : "Something"}<br />
-      <span class="nf-em">{status === 404 ? "not found." : "unexpected."}</span>
+      {notFound ? "Page" : "Something"}<br />
+      <span class="nf-em">{notFound ? "not found." : "unexpected."}</span>
     </h1>
     <p class="text-base fw-normal leading-[1.85] text-soft max-w-[32ch]" data-anim="hero" data-delay="0.16">
-      {#if status === 404}
+      {#if notFound}
         This page doesn't exist — or has been removed.<br />The index remains.
       {:else}
         {error.message || "Something went wrong."}<br />Please try again.

@@ -1,41 +1,12 @@
 <script lang="ts">
+  import { enhance } from "$app/forms";
   import PageHeader from "#lib/components/PageHeader.svelte";
   import { LIMITS } from "#lib/data/limits.js";
   import { SITE } from "#lib/data/site.js";
+  import type { ActionData } from "./$types";
 
-  let name = $state("");
-  let email = $state("");
-  let message = $state("");
-  let sent = $state(false);
-  let error = $state("");
+  let { form }: { form: ActionData } = $props();
   let submitting = $state(false);
-
-  async function handleSubmit(event: SubmitEvent) {
-    event.preventDefault();
-    if (submitting) return;
-
-    error = "";
-    submitting = true;
-    try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, message }),
-      });
-      if (response.ok) {
-        sent = true;
-        name = "";
-        email = "";
-        message = "";
-      } else {
-        error = "Something went wrong. Please try again.";
-      }
-    } catch {
-      error = "Network error. Please try again.";
-    } finally {
-      submitting = false;
-    }
-  }
 </script>
 
 <svelte:head>
@@ -47,7 +18,7 @@
 <div class="wrap">
   <div class="grid gap-2xl md:grid-cols-2 md:gap-4xl py-2xl md:py-3xl" data-stagger>
     <div class="flex flex-col gap-xl">
-      {#if sent}
+      {#if form?.sent}
         <div class="flex flex-col gap-sm">
           <span class="label fw-medium">Message received</span>
           <p class="text-soft leading-[1.85]">
@@ -55,13 +26,23 @@
           </p>
         </div>
       {:else}
-        <form class="flex flex-col gap-lg" onsubmit={handleSubmit}>
+        <form
+          class="flex flex-col gap-lg"
+          method="POST"
+          use:enhance={() => {
+            submitting = true;
+            return async ({ result, update }) => {
+              await update({ reset: result.type === "success" });
+              submitting = false;
+            };
+          }}
+        >
           <div class="flex flex-col gap-sm">
             <label class="label muted" for="contact-name">Name</label>
             <input
               id="contact-name"
+              name="name"
               type="text"
-              bind:value={name}
               required
               maxlength={LIMITS.nameMax}
               class="field"
@@ -72,8 +53,8 @@
             <label class="label muted" for="contact-email">Email</label>
             <input
               id="contact-email"
+              name="email"
               type="email"
-              bind:value={email}
               required
               maxlength={LIMITS.emailMax}
               class="field"
@@ -84,15 +65,15 @@
             <label class="label muted" for="contact-message">Message</label>
             <textarea
               id="contact-message"
-              bind:value={message}
+              name="message"
               required
               rows="5"
               maxlength={LIMITS.messageMax}
               class="field min-h-[10rem]"
             ></textarea>
           </div>
-          {#if error}
-            <p class="form-error label" role="alert">{error}</p>
+          {#if form?.error}
+            <p class="form-error label" role="alert">{form.error}</p>
           {/if}
           <button type="submit" class="btn-outline justify-center max-w-[16rem]" disabled={submitting}>
             <span class="label">{submitting ? "Sending…" : "Send"}</span>

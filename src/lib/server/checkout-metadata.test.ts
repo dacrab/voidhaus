@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRODUCTS, requireProduct } from "../data/products";
-import type { CheckoutOrderItem } from "../utils/schemas";
-import { decodeOrderItems, encodeOrderItems, STRIPE_METADATA_MAX } from "./checkout-metadata";
+import { type CheckoutOrderItem, decodeOrderItems, encodeOrderItems, STRIPE_METADATA_MAX } from "./checkout-metadata";
 
 describe("checkout metadata", () => {
   it("round-trips order items", () => {

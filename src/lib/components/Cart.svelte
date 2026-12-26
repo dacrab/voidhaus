@@ -6,7 +6,6 @@
   import { cartItemKey } from "#lib/utils/cart.js";
   import { createModal, slidePanel } from "#lib/utils/modal.js";
   import { fade, MOTION } from "#lib/utils/motion.js";
-  import { CheckoutResponseSchema } from "#lib/utils/schemas.js";
 
   const modal = createModal();
 
@@ -42,16 +41,12 @@
           items: cart.items.map((item) => ({ slug: item.slug, size: item.size })),
         }),
       });
-      const parsed = CheckoutResponseSchema.safeParse(await response.json());
-      if (!parsed.success) {
-        checkoutError = "Something went wrong";
-        return;
-      }
-      if ("url" in parsed.data) {
+      const result = (await response.json()) as { url?: string; error?: string };
+      if (result.url) {
         // Keep the cart until payment is confirmed on /checkout/success.
-        window.location.href = parsed.data.url;
+        window.location.href = result.url;
       } else {
-        checkoutError = parsed.data.error;
+        checkoutError = result.error ?? "Something went wrong";
       }
     } catch {
       checkoutError = "Something went wrong";
@@ -131,7 +126,7 @@
                   aria-label="Remove {item.name}, {formatLabel(item.slug).toLowerCase()} {item.size}">Remove</button
                 >
               </div>
-              <span class="item-price label">€ {formatPrice(item.price)}</span>
+              <span class="item-price label">{formatPrice(item.price)}</span>
             </div>
           </li>
           <li class="rule" aria-hidden="true"></li>

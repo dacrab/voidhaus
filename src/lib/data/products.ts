@@ -8,10 +8,12 @@ export const SITE_IMAGES = {
   atelier: "/img/atelier.jpg",
 } as const;
 
-export const PRODUCT_DETAILS: readonly [string, string][] = [
+const DELIVERY: readonly [string, string] = ["Delivery", "5–10 working days"];
+
+export const PRODUCT_DETAILS: readonly (readonly [string, string])[] = [
   ["Construction", "Hand-finished seams"],
   ["Care", "Dry clean only"],
-  ["Delivery", "5–10 working days"],
+  DELIVERY,
 ];
 
 export interface Product {
@@ -166,11 +168,7 @@ export const PRODUCTS = [
     desc: "A found stackable chair in moulded polypropylene. Edition of twelve. For the room, not the body.",
     sizes: ["One size"],
     img: "/img/5-primary.jpg",
-    details: [
-      ["Edition", "Twelve"],
-      ["Care", "Wipe with a damp cloth"],
-      ["Delivery", "5–10 working days"],
-    ],
+    details: [["Edition", "Twelve"], ["Care", "Wipe with a damp cloth"], DELIVERY],
   },
   {
     slug: "void-parfum",
@@ -183,11 +181,7 @@ export const PRODUCTS = [
     desc: "Black iris, wet stone, skin. 50 ml. Wear it where the pulse is.",
     sizes: ["50 ml"],
     img: "/img/10-primary.jpg",
-    details: [
-      ["Volume", "50 ml"],
-      ["Care", "Store away from light"],
-      ["Delivery", "5–10 working days"],
-    ],
+    details: [["Volume", "50 ml"], ["Care", "Store away from light"], DELIVERY],
   },
 ] as const satisfies readonly Product[];
 

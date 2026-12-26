@@ -2,9 +2,9 @@ import { captureException } from "@sentry/sveltekit";
 import type Stripe from "stripe";
 import { z } from "zod";
 import { getProduct } from "#lib/data/products.js";
-import { decodeOrderItems } from "#lib/server/checkout-metadata.js";
+import { type CheckoutOrderItem, decodeOrderItems } from "#lib/server/checkout-metadata.js";
+import { subtotal } from "#lib/server/pricing.js";
 import { getStripe } from "#lib/utils/api.js";
-import type { CheckoutOrderItem } from "#lib/utils/schemas.js";
 import { CONVEX_SITE_URL, INTERNAL_WEBHOOK_SECRET, STRIPE_WEBHOOK_SECRET } from "$app/env/private";
 import type { RequestHandler } from "./$types";
 
@@ -36,7 +36,7 @@ function parseShippingAddress(session: Stripe.Checkout.Session): z.infer<typeof 
 }
 
 function verifyTotals(session: Stripe.Checkout.Session, items: CheckoutOrderItem[], total: number): number {
-  const itemsTotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const itemsTotal = subtotal(items);
   if (itemsTotal !== total) {
     throw new Error(`Order metadata total ${total} does not match items total ${itemsTotal}`);
   }
@@ -47,10 +47,9 @@ function verifyTotals(session: Stripe.Checkout.Session, items: CheckoutOrderItem
     throw new Error(`Unexpected checkout currency: ${session.currency}`);
   }
 
-  const baseTotal = items.reduce((sum, item) => {
-    const product = getProduct(item.slug);
-    return sum + (product ? product.price * item.quantity : 0);
-  }, 0);
+  const baseTotal = subtotal(
+    items.map((item) => ({ price: getProduct(item.slug)?.price ?? 0, quantity: item.quantity })),
+  );
   if (total > baseTotal) {
     throw new Error(`Discounted total ${total} exceeds catalog total ${baseTotal}`);
   }
@@ -73,14 +72,14 @@ async function fulfillSession(session: Stripe.Checkout.Session, customerEmail: s
       "x-internal-secret": INTERNAL_WEBHOOK_SECRET ?? "",
     },
     body: JSON.stringify({
-      sessionId: session.id,
-      paymentIntentId,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: paymentIntentId,
       customerEmail,
-      couponId: session.metadata?.couponId || undefined,
+      ...(session.metadata?.couponId ? { couponId: session.metadata.couponId } : {}),
       items,
       total,
       discount: Math.max(0, baseTotal - total),
-      shippingAddress: parseShippingAddress(session),
+      ...(parseShippingAddress(session) ? { shippingAddress: parseShippingAddress(session) } : {}),
     }),
   });
 

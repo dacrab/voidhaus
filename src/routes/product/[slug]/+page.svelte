@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy } from "svelte";
+  import { PUBLIC_SITE_URL } from "$app/env/public";
   import ProductCard from "#lib/components/ProductCard.svelte";
   import SizeGuide from "#lib/components/SizeGuide.svelte";
   import { PRODUCT_DETAILS, PRODUCTS } from "#lib/data/products.js";
   import { SITE } from "#lib/data/site.js";
   import { formatPrice } from "#lib/format.js";
   import { productImage } from "#lib/images.js";
-  import { SITE_URL } from "#lib/site-url.js";
   import { cart } from "#lib/stores/cart.svelte.js";
-  import { StockResponseSchema } from "#lib/utils/schemas.js";
   import type { PageData } from "./$types";
 
   let { data }: { data: PageData } = $props();
@@ -16,7 +15,7 @@
   const product = $derived(data.product);
   const image = $derived(productImage(product.img));
   const detailImage = $derived(product.img2 ? productImage(product.img2) : undefined);
-  const socialImage = $derived(new URL(image.src, SITE_URL).href);
+  const socialImage = $derived(new URL(image.src, PUBLIC_SITE_URL).href);
   const sized = $derived(product.sizes.length > 1);
   const specs = $derived(product.details ?? PRODUCT_DETAILS);
   const note = $derived(
@@ -31,40 +30,22 @@
     ...PRODUCTS.filter((item) => item.category !== product.category),
   ].slice(0, 3));
 
+  const stock = $derived(data.stock);
   let selectedSize = $state("");
   let showColour = $state(false);
   let added = $state(false);
-  let stock = $state<Record<string, number> | null>(null);
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
 
   const allSoldOut = $derived(Boolean(stock) && product.sizes.every((size) => stock?.[size] === 0));
 
-  onDestroy(() => clearTimeout(resetTimer));
-
-  onMount(() => {
-    const controller = new AbortController();
-
-    if (product.sizes.length === 1) selectedSize = product.sizes[0] ?? "";
-
-    void (async () => {
-      try {
-        const response = await fetch(`/api/stock?slug=${encodeURIComponent(product.slug)}`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-
-        const parsed = StockResponseSchema.safeParse(await response.json());
-        if (!parsed.success) return;
-
-        stock = parsed.data.stock;
-        if (selectedSize && stock[selectedSize] === 0) selectedSize = "";
-      } catch {
-        // Live availability is an enhancement; checkout re-validates stock.
-      }
-    })();
-
-    return () => controller.abort();
+  $effect(() => {
+    const sizes = data.product.sizes;
+    const initial = sizes.length === 1 ? (sizes[0] ?? "") : "";
+    selectedSize = initial && data.stock?.[initial] !== 0 ? initial : "";
+    added = false;
   });
+
+  onDestroy(() => clearTimeout(resetTimer));
 
   function isSoldOut(size: string): boolean {
     return stock?.[size] === 0;
@@ -157,7 +138,7 @@
   <aside class="pdp-info">
     <div class="pdp-price-row" data-anim="hero" data-delay="0.16">
       <span class="label muted">Price</span>
-      <span class="pdp-price">€ {formatPrice(product.price)}</span>
+      <span class="pdp-price">{formatPrice(product.price)}</span>
     </div>
 
     <p class="pdp-desc" data-anim="hero" data-delay="0.22">{product.desc}</p>
@@ -207,7 +188,7 @@
 
       <button class="btn-outline pdp-add" type="button" onclick={addToCart} disabled={!selectedSize || allSoldOut}>
         <span class="label">{allSoldOut ? "Sold out" : added ? "Added ✓" : "Add to Selection"}</span>
-        <span class="label">&euro; {formatPrice(product.price)}</span>
+        <span class="label">{formatPrice(product.price)}</span>
       </button>
 
       <p class="label pdp-note">

@@ -5,16 +5,16 @@ import { query } from "./_generated/server";
 export const getStockBySlugs = query({
   args: { slugs: v.array(v.string()) },
   handler: async (ctx, args) => {
-    const result: Record<string, Record<string, number>> = {};
+    const entries = await Promise.all(
+      args.slugs.map(async (slug) => {
+        const product = await ctx.db
+          .query("products")
+          .withIndex("by_slug", (q) => q.eq("slug", slug))
+          .first();
+        return product ? ([slug, product.sizeStock] as const) : null;
+      }),
+    );
 
-    for (const slug of args.slugs) {
-      const product = await ctx.db
-        .query("products")
-        .withIndex("by_slug", (q) => q.eq("slug", slug))
-        .first();
-      if (product) result[slug] = product.sizeStock;
-    }
-
-    return result;
+    return Object.fromEntries(entries.filter((entry) => entry !== null));
   },
 });

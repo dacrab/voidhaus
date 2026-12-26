@@ -1,8 +1,8 @@
-import { ConvexError, type Infer, v } from "convex/values";
-import { isValidEmail } from "../src/lib/data/limits";
+import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, query } from "./_generated/server";
+import { couponRejection } from "./coupons";
 
 const orderItemValidator = v.object({
   slug: v.string(),
@@ -24,6 +24,17 @@ const shippingAddressValidator = v.object({
 
 type OrderItem = Infer<typeof orderItemValidator>;
 
+export interface FulfillArgs {
+  stripeSessionId: string;
+  stripePaymentIntentId: string;
+  customerEmail: string;
+  items: OrderItem[];
+  total: number;
+  discount: number;
+  couponId?: Id<"coupons">;
+  shippingAddress?: Infer<typeof shippingAddressValidator>;
+}
+
 const fulfillmentArgs = {
   stripeSessionId: v.string(),
   stripePaymentIntentId: v.string(),
@@ -35,16 +46,6 @@ const fulfillmentArgs = {
   shippingAddress: v.optional(shippingAddressValidator),
 };
 
-function validateItems(items: OrderItem[]): void {
-  if (items.length === 0) throw new ConvexError("Order must contain at least one item");
-
-  for (const item of items) {
-    if (!(item.slug && item.name && item.size)) throw new ConvexError("Invalid order item");
-    if (!Number.isInteger(item.price) || item.price < 0) throw new ConvexError("Invalid order item price");
-    if (!Number.isInteger(item.quantity) || item.quantity < 1) throw new ConvexError("Invalid order item quantity");
-  }
-}
-
 async function findProduct(ctx: MutationCtx, slug: string) {
   return ctx.db
     .query("products")
@@ -52,31 +53,27 @@ async function findProduct(ctx: MutationCtx, slug: string) {
     .first();
 }
 
-/** Names of order items whose per-size stock can no longer cover them. */
-async function findOversoldItems(ctx: MutationCtx, items: OrderItem[]): Promise<string[]> {
-  const soldOut: string[] = [];
+type ProductDoc = NonNullable<Awaited<ReturnType<typeof findProduct>>>;
 
-  for (const item of items) {
-    const product = await findProduct(ctx, item.slug);
-    if ((product?.sizeStock[item.size] ?? 0) < item.quantity) {
-      soldOut.push(`${item.name} (${item.size})`);
-    }
-  }
-
-  return soldOut;
+async function loadProducts(ctx: MutationCtx, items: OrderItem[]): Promise<Map<string, ProductDoc | null>> {
+  const slugs = [...new Set(items.map((item) => item.slug))];
+  const docs = await Promise.all(slugs.map((slug) => findProduct(ctx, slug)));
+  return new Map(slugs.map((slug, index) => [slug, docs[index] ?? null]));
 }
 
-async function decrementStock(ctx: MutationCtx, items: OrderItem[]): Promise<void> {
-  for (const item of items) {
-    const product = await findProduct(ctx, item.slug);
+async function decrementStock(
+  ctx: MutationCtx,
+  items: OrderItem[],
+  products: Map<string, ProductDoc | null>,
+): Promise<void> {
+  for (const [slug, product] of products) {
     if (!product) continue;
 
-    await ctx.db.patch(product._id, {
-      sizeStock: {
-        ...product.sizeStock,
-        [item.size]: (product.sizeStock[item.size] ?? 0) - item.quantity,
-      },
-    });
+    const sizeStock = { ...product.sizeStock };
+    for (const item of items) {
+      if (item.slug === slug) sizeStock[item.size] = (sizeStock[item.size] ?? 0) - item.quantity;
+    }
+    await ctx.db.patch(product._id, { sizeStock });
   }
 }
 
@@ -84,13 +81,9 @@ async function consumeCoupon(ctx: MutationCtx, couponId: Id<"coupons"> | undefin
   if (!couponId) return;
 
   const coupon = await ctx.db.get(couponId);
-  if (!coupon?.active) return;
+  if (!coupon || couponRejection(coupon) !== null) return;
 
-  const expired = coupon.expiresAt ? Date.now() > coupon.expiresAt : false;
-  const exhausted = coupon.maxUses ? coupon.usedCount >= coupon.maxUses : false;
-  if (!(expired || exhausted)) {
-    await ctx.db.patch(coupon._id, { usedCount: coupon.usedCount + 1 });
-  }
+  await ctx.db.patch(coupon._id, { usedCount: coupon.usedCount + 1 });
 }
 
 /**
@@ -109,10 +102,6 @@ export const fulfill = internalMutation({
     if (existing) return existing._id;
 
     const customerEmail = args.customerEmail.trim();
-    if (!isValidEmail(customerEmail)) throw new ConvexError("Invalid customer email");
-    validateItems(args.items);
-    if (!Number.isInteger(args.total) || args.total < 0) throw new ConvexError("Invalid order total");
-    if (!Number.isInteger(args.discount) || args.discount < 0) throw new ConvexError("Invalid discount");
 
     const order = {
       stripeSessionId: args.stripeSessionId,
@@ -126,14 +115,20 @@ export const fulfill = internalMutation({
       ...(args.shippingAddress ? { shippingAddress: args.shippingAddress } : {}),
     };
 
-    const soldOut = await findOversoldItems(ctx, args.items);
+    const products = await loadProducts(ctx, args.items);
+    const soldOut = args.items
+      .filter((item) => {
+        const product = products.get(item.slug);
+        return (product?.sizeStock[item.size] ?? 0) < item.quantity;
+      })
+      .map((item) => `${item.name} (${item.size})`);
     if (soldOut.length > 0) {
       // biome-ignore lint/suspicious/noConsole: oversell refunds need a durable record in server logs
       console.error(`Order ${args.stripeSessionId} failed, oversell — refund required: ${soldOut.join(", ")}`);
       return ctx.db.insert("orders", { ...order, status: "failed" });
     }
 
-    await decrementStock(ctx, args.items);
+    await decrementStock(ctx, args.items, products);
     await consumeCoupon(ctx, args.couponId);
 
     const orderId = await ctx.db.insert("orders", { ...order, status: "paid" });
@@ -156,16 +151,17 @@ export const fulfill = internalMutation({
 });
 
 // Public but capability-gated: callers must know the Stripe checkout session id,
-// which is only revealed to the payer post-redirect.
+// which is only revealed to the payer post-redirect. One order per session.
 export const getBySession = query({
   args: { sessionId: v.string() },
   handler: async (ctx, args) => {
-    const orders = await ctx.db
+    const order = await ctx.db
       .query("orders")
       .withIndex("by_session", (q) => q.eq("stripeSessionId", args.sessionId))
-      .collect();
+      .first();
+    if (!order) return null;
 
-    return orders.map((order) => ({
+    return {
       id: order._id,
       items: order.items,
       total: order.total,
@@ -173,6 +169,6 @@ export const getBySession = query({
       currency: order.currency,
       status: order.status,
       createdAt: order._creationTime,
-    }));
+    };
   },
 });

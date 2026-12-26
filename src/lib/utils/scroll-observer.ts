@@ -36,6 +36,17 @@ function isPastRevealLine(element: HTMLElement): boolean {
   return element.getBoundingClientRect().top <= window.innerHeight * VIEWPORT_RATIO;
 }
 
+function revealObserver(onReveal: (element: HTMLElement) => void): IntersectionObserver {
+  return new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) onReveal(entry.target as HTMLElement);
+      }
+    },
+    { rootMargin: ROOT_MARGIN },
+  );
+}
+
 /**
  * Reveals hero elements on the next frame and scroll elements when they enter
  * the viewport. Delays are expressed in seconds via `data-delay` and applied by
@@ -73,14 +84,7 @@ export function observeAnimations(): () => void {
     observer.unobserve(element);
   }
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) markRevealed(entry.target as HTMLElement);
-      }
-    },
-    { rootMargin: ROOT_MARGIN },
-  );
+  const observer = revealObserver(markRevealed);
 
   for (const element of scrollElements) observer.observe(element);
 
@@ -138,16 +142,10 @@ export function revealGroup(node: HTMLElement): { destroy: () => void } {
     return { destroy: () => cancelAnimationFrame(frame) };
   }
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        node.classList.add("in-view");
-        observer.disconnect();
-      }
-    },
-    { rootMargin: ROOT_MARGIN },
-  );
+  const observer = revealObserver(() => {
+    node.classList.add("in-view");
+    observer.disconnect();
+  });
 
   observer.observe(node);
   return { destroy: () => observer.disconnect() };

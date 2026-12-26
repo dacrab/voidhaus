@@ -3,14 +3,17 @@ import type Stripe from "stripe";
 import { z } from "zod";
 import { api } from "#convex/api.js";
 import { getProduct } from "#lib/data/products.js";
-import { encodeOrderItems, STRIPE_METADATA_MAX } from "#lib/server/checkout-metadata.js";
-import { applyDiscount } from "#lib/server/pricing.js";
+import { type CheckoutOrderItem, encodeOrderItems, STRIPE_METADATA_MAX } from "#lib/server/checkout-metadata.js";
+import { applyDiscount, subtotal } from "#lib/server/pricing.js";
 import { isRateLimited } from "#lib/server/rate-limit.js";
 import { getConvex, getStripe } from "#lib/utils/api.js";
-import type { CheckoutOrderItem } from "#lib/utils/schemas.js";
 import type { RequestHandler } from "./$types";
 
 export const prerender = false;
+
+function jsonError(error: string, status: number): Response {
+  return Response.json({ error }, { status });
+}
 
 const CheckoutItemSchema = z.object({
   slug: z.string().min(1),
@@ -18,7 +21,7 @@ const CheckoutItemSchema = z.object({
 });
 
 const CheckoutBodySchema = z.object({
-  items: z.array(CheckoutItemSchema).min(1),
+  items: z.array(CheckoutItemSchema).min(1).max(100),
   couponCode: z.string().trim().min(1).optional(),
 });
 
@@ -84,8 +87,8 @@ async function applyCoupon(
   couponCode: string,
   orderItems: CheckoutOrderItem[],
 ): Promise<CouponResult> {
-  const subtotal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const result = await convex.query(api.coupons.validate, { code: couponCode, orderTotal: subtotal });
+  const gross = subtotal(orderItems);
+  const result = await convex.query(api.coupons.validate, { code: couponCode, orderTotal: gross });
   if (!result.valid) return { ok: false, error: result.error ?? "Invalid coupon" };
 
   const discounted = applyDiscount(
@@ -119,7 +122,7 @@ function toLineItems(orderItems: CheckoutOrderItem[]): NonNullable<Stripe.Checko
 
 export const POST: RequestHandler = async ({ request, url }) => {
   if (await isRateLimited(request, "checkout", 10)) {
-    return Response.json({ error: "Too many requests" }, { status: 429 });
+    return jsonError("Too many requests", 429);
   }
 
   const stripe = getStripe();
@@ -128,22 +131,22 @@ export const POST: RequestHandler = async ({ request, url }) => {
   try {
     const parsed = CheckoutBodySchema.safeParse(await request.json());
     if (!parsed.success) {
-      return Response.json({ error: "Invalid request body" }, { status: 400 });
+      return jsonError("Invalid request body", 400);
     }
 
     const built = await buildOrderItems(convex, parsed.data.items);
     if ("error" in built) {
-      return Response.json({ error: built.error }, { status: 400 });
+      return jsonError(built.error, 400);
     }
 
     let orderItems = built.items;
-    let total = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    let total = subtotal(orderItems);
     let couponId: string | undefined;
 
     if (parsed.data.couponCode) {
       const coupon = await applyCoupon(convex, parsed.data.couponCode, orderItems);
       if (!coupon.ok) {
-        return Response.json({ error: coupon.error }, { status: 400 });
+        return jsonError(coupon.error, 400);
       }
       couponId = coupon.couponId;
       orderItems = coupon.items;
@@ -152,7 +155,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 
     const encodedItems = encodeOrderItems(orderItems);
     if (encodedItems.length > STRIPE_METADATA_MAX) {
-      return Response.json({ error: "Order is too large for checkout" }, { status: 400 });
+      return jsonError("Order is too large for checkout", 400);
     }
 
     const session = await stripe.checkout.sessions.create({
@@ -173,6 +176,6 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return Response.json({ url: session.url }, { status: 200 });
   } catch (error) {
     captureException(error);
-    return Response.json({ error: "Checkout failed" }, { status: 500 });
+    return jsonError("Checkout failed", 500);
   }
 };

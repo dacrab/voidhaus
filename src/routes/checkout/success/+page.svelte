@@ -1,48 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { cart } from "#lib/stores/cart.svelte.js";
-  import { OrdersResponseSchema } from "#lib/utils/schemas.js";
+  import type { PageData } from "./$types";
 
-  let orderState = $state<"verifying" | "confirmed" | "processing">("verifying");
-  let sessionId = $state("");
+  let { data }: { data: PageData } = $props();
 
-  const confirmed = $derived(orderState === "confirmed");
-  const verifying = $derived(orderState === "verifying");
-  const ordersHref = $derived(sessionId ? `/orders?session_id=${encodeURIComponent(sessionId)}` : "/orders");
+  const confirmed = $derived(data.confirmed);
+  const ordersHref = $derived(
+    data.sessionId ? `/orders?session_id=${encodeURIComponent(data.sessionId)}` : "/orders",
+  );
 
-  onMount(async () => {
-    sessionId = new URL(window.location.href).searchParams.get("session_id") ?? "";
-    if (!sessionId) {
-      orderState = "processing";
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      });
-      if (!response.ok) {
-        orderState = "processing";
-        return;
-      }
-
-      const parsed = OrdersResponseSchema.safeParse(await response.json());
-      if (!parsed.success) {
-        orderState = "processing";
-        return;
-      }
-
-      if (parsed.data.orders.some((order) => order.status === "paid")) {
-        cart.clear();
-        orderState = "confirmed";
-      } else {
-        orderState = "processing";
-      }
-    } catch {
-      orderState = "processing";
-    }
+  onMount(() => {
+    if (confirmed) cart.clear();
   });
 </script>
 
@@ -55,15 +24,13 @@
   aria-live="polite"
 >
   <span class="label muted" data-anim="hero">
-    {verifying ? "Checking your order…" : confirmed ? "Order confirmed" : "Processing payment"}
+    {confirmed ? "Order confirmed" : "Processing payment"}
   </span>
   <h1 class="display text-3xl md:text-5xl fw-light py-md" data-anim="hero" data-delay="0.08">
-    {verifying ? "One moment" : confirmed ? "Thank you" : "Almost there"}
+    {confirmed ? "Thank you" : "Almost there"}
   </h1>
   <p class="text-soft leading-[1.85] max-w-[48ch]" data-anim="hero" data-delay="0.16">
-    {#if verifying}
-      Please wait while we verify your payment.
-    {:else if confirmed}
+    {#if confirmed}
       Your order is confirmed. Keep the reference from your payment redirect to look it up under My orders.
     {:else}
       Your payment is still processing. Refresh this page in a moment, or look it up under My orders.

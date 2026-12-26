@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatPrice } from "#lib/format.js";
   import type { Product } from "#lib/data/products.js";
+  import { SITE } from "#lib/data/site.js";
   import { productImage } from "#lib/images.js";
 
   interface Props {
@@ -14,7 +15,7 @@
 </script>
 
 <article class="pc">
-  <a class="pc-link" href="/product/{product.slug}" aria-label="{product.name} — € {formatPrice(product.price)}">
+  <a class="pc-link" href="/product/{product.slug}" aria-label="{product.name} — {formatPrice(product.price)}">
     <div class="pc-media media-mono">
       <img
         class="pc-img pc-primary"
@@ -38,7 +39,7 @@
         />
       {/if}
       <span class="pc-code label">{product.num}</span>
-      <span class="pc-season label">SS26</span>
+      <span class="pc-season label">{SITE.season}</span>
       <span class="pc-open label" aria-hidden="true">Open <span class="pc-arrow">↗</span></span>
     </div>
     <div class="pc-meta">
@@ -46,7 +47,7 @@
         <span class="pc-name">{product.name}</span>
         <span class="label pc-cat">{product.category}</span>
       </div>
-      <span class="label pc-price">€ {formatPrice(product.price)}</span>
+      <span class="label pc-price">{formatPrice(product.price)}</span>
     </div>
   </a>
 </article>

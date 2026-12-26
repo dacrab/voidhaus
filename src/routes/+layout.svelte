@@ -7,8 +7,9 @@
   import { page } from "$app/state";
   import Cart from "#lib/components/Cart.svelte";
   import Nav from "#lib/components/Nav.svelte";
-  import { SITE } from "#lib/data/site.js";
-  import { SITE_URL } from "#lib/site-url.js";
+  import { ATELIER_CITIES, SITE } from "#lib/data/site.js";
+
+  import { PUBLIC_SITE_URL as SITE_URL } from "$app/env/public";
   import { cart } from "#lib/stores/cart.svelte.js";
   import { observeAnimations } from "#lib/utils/scroll-observer.js";
 
@@ -74,7 +75,7 @@
     </div>
     <div class="footer-mark" aria-hidden="true">VOIDHAUS</div>
     <div class="footer-bottom">
-      <span class="label muted">{SITE.ateliers.map((atelier) => atelier.city).join(" — ")}</span>
+      <span class="label muted">{ATELIER_CITIES}</span>
       <span class="label muted">Twelve objects / one position</span>
     </div>
   </div>

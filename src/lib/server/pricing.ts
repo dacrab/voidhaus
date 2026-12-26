@@ -9,7 +9,7 @@ export interface DiscountResult<T> {
   readonly discount: number;
 }
 
-function subtotal(lines: readonly PricedLine[]): number {
+export function subtotal(lines: readonly PricedLine[]): number {
   return lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
 }
 

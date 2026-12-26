@@ -3,7 +3,6 @@
   import { SITE } from "#lib/data/site.js";
   import { centrePanel, createModal } from "#lib/utils/modal.js";
   import { fade, MOTION } from "#lib/utils/motion.js";
-  import { portal } from "#lib/utils/portal.js";
 
   const modal = createModal();
 
@@ -46,7 +45,6 @@
     role="presentation"
     aria-hidden="true"
     onclick={closeModal}
-    use:portal
     transition:fade={{ duration: MOTION.base }}
   ></div>
 
@@ -57,8 +55,7 @@
     aria-labelledby="sg-title"
     tabindex="-1"
     bind:this={panelEl}
-    use:portal
-    transition:centrePanel={{ y: 0.75, scale: true }}
+    transition:centrePanel
   >
     <div class="sg-head">
       <h2 class="label sg-title" id="sg-title">Size Guide</h2>

@@ -2,9 +2,9 @@
   import CTAStrip from "#lib/components/CTAStrip.svelte";
   import ProductCard from "#lib/components/ProductCard.svelte";
   import { PRODUCTS, SITE_IMAGES } from "#lib/data/products.js";
-  import { SITE } from "#lib/data/site.js";
+  import { ATELIER_CITIES, SITE } from "#lib/data/site.js";
   import { wideImage } from "#lib/images.js";
-  import { SITE_URL } from "#lib/site-url.js";
+  import { PUBLIC_SITE_URL as SITE_URL } from "$app/env/public";
 
   const featured = PRODUCTS.slice(0, 4);
   const hero = wideImage(SITE_IMAGES.hero);
@@ -125,7 +125,7 @@
     </div>
     <div class="service-item">
       <span class="label muted">Ateliers</span>
-      <p>{SITE.ateliers.map((atelier) => atelier.city).join(" — ")}</p>
+      <p>{ATELIER_CITIES}</p>
     </div>
     <div class="service-item">
       <span class="label muted">Inquiries</span>

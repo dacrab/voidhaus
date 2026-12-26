@@ -11,14 +11,13 @@
   let search = $state("");
 
   const filtered = $derived(filterProducts(PRODUCTS, search, activeCategory));
-  const counts = $derived(
-    Object.fromEntries(
-      filters.map((category) => [
-        category,
-        category === "All" ? PRODUCTS.length : PRODUCTS.filter((product) => product.category === category).length,
-      ]),
-    ) as Record<CategoryFilter, number>,
-  );
+  const counts = $derived.by(() => {
+    const result: Record<string, number> = { All: PRODUCTS.length };
+    for (const product of PRODUCTS) {
+      result[product.category] = (result[product.category] ?? 0) + 1;
+    }
+    return result;
+  });
 </script>
 
 <svelte:head>
@@ -54,7 +53,7 @@
         aria-pressed={activeCategory === category}
       >
         <span>{category}</span>
-        <span class="cat-count">{String(counts[category]).padStart(2, "0")}</span>
+        <span class="cat-count">{String(counts[category] ?? 0).padStart(2, "0")}</span>
       </button>
     {/each}
   </nav>
