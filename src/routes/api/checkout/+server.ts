@@ -79,8 +79,7 @@ async function buildOrderItems(
 }
 
 type CouponResult =
-  | { ok: true; couponId?: string; items: CheckoutOrderItem[]; total: number }
-  | { ok: false; error: string };
+  { ok: true; couponId?: string; items: CheckoutOrderItem[]; total: number } | { ok: false; error: string };
 
 async function applyCoupon(
   convex: ReturnType<typeof getConvex>,
